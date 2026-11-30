@@ -1,0 +1,21 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      # Persist the vector index, model cache and audit logs on the host.
+      - ./data:/app/data
+      - ./logs:/app/logs
+      # Documents are mounted read-only; re-ingestion picks up changes.
+      - ./sample_docs:/app/sample_docs:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
