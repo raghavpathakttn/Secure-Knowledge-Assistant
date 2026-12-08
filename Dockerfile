@@ -14,6 +14,6 @@ COPY . .
 # Embedding models and the vector index live in /app/data, which Compose mounts
 # from the host. The first start downloads the models and builds the index.
 
-EXPOSE 8000
+EXPOSE 8000 8001
 
-CMD ["uvicorn", "src.asgi:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn src.asgi:app --host 0.0.0.0 --port 8000 & python -m src.mcp_http"]

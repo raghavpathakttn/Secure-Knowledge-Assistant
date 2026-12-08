@@ -39,6 +39,7 @@ class RetrievedChunk:
         return {
             "doc_id": self.doc_id,
             "title": self.title,
+            "document": self.title,
             "section": self.section,
             "version": self.version,
             "date": self.date,

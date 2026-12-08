@@ -139,6 +139,16 @@ def parse_document(path: Path, settings: Settings) -> tuple[DocumentMeta, list[C
                 current_heading = None
                 current_h2 = None
                 continue
+            # Chapter mode keeps the Employee Handbook as one chunk per ##
+            # chapter. Subsection mode (the default) keeps each ### section.
+            if (
+                level == 3
+                and settings.chunk_mode == "chapter"
+                and meta.doc_id == "all-employee-handbook"
+            ):
+                if current_heading is not None:
+                    buffer.append(f"{title}\n")
+                continue
             flush()
             if level == 2:
                 current_h2 = title
@@ -183,6 +193,9 @@ def load_corpus(settings: Settings | None = None) -> tuple[list[DocumentMeta], l
     all_chunks: list[Chunk] = []
     sanitised_count = 0
     for path in sorted(settings.docs_dir.glob("*.md")):
+        # The answer key must never be embedded, even if it is copied here.
+        if path.name == "test_questions_all.md":
+            continue
         meta, chunks = parse_document(path, settings)
         metas.append(meta)
         all_chunks.extend(chunks)

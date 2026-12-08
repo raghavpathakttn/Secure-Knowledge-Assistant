@@ -39,6 +39,46 @@ class GeminiLLM:
         return response.text or ""
 
 
+class GroqLLM:
+    """Groq chat completions. The API key is read from the environment only."""
+
+    def __init__(self, settings: Settings | None = None):
+        settings = settings or get_settings()
+        if not settings.groq_api_key:
+            raise RuntimeError(
+                "Groq API key missing. Set GROQ_API_KEY in the environment "
+                "or .env (never hardcode it)."
+            )
+        self._api_key = settings.groq_api_key
+        self._model = settings.groq_model
+
+    def generate(self, prompt: str) -> str:
+        import time
+
+        import httpx
+
+        delay = 2.0
+        response = None
+        for _ in range(6):
+            response = httpx.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {self._api_key}"},
+                json={
+                    "model": self._model,
+                    "temperature": 0,
+                    "messages": [{"role": "user", "content": prompt}],
+                },
+                timeout=60,
+            )
+            if response.status_code != 429:
+                break
+            time.sleep(delay)
+            delay = min(delay * 2, 20)
+        response.raise_for_status()
+        message = response.json()["choices"][0]["message"]
+        return message.get("content") or ""
+
+
 class StubLLM:
     """Deterministic LLM for offline development and tests.
 
@@ -100,4 +140,6 @@ def get_llm(settings: Settings | None = None) -> LLM:
     settings = settings or get_settings()
     if settings.llm_provider == "stub":
         return StubLLM()
+    if settings.llm_provider == "groq":
+        return GroqLLM(settings)
     return GeminiLLM(settings)

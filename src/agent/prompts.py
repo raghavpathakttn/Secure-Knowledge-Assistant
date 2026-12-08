@@ -55,6 +55,7 @@ Rules:
 3. Do not use any knowledge outside the sources.
 4. If the sources do not contain the answer, reply with exactly: INSUFFICIENT
 5. Keep the answer concise (a short paragraph or a few bullet points).
+6. If a source states a number, amount, duration, or deadline that answers the question, include that figure.
 
 SOURCES_COUNT: {count}
 {sources}

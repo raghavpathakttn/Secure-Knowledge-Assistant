@@ -8,7 +8,8 @@ answer. It works both as an **MCP server** (Claude tool) and as an **HTTP
 API** for company apps.
 
 Built with: LangGraph (agent), Chroma (vector store), fastembed (local BGE
-embeddings + cross-encoder reranker), MCP Python SDK, FastAPI, Gemini.
+embeddings + cross-encoder reranker), MCP Python SDK, FastAPI. The answering
+model is Groq (`SKA_GROQ_MODEL`) or Gemini, selected by `SKA_LLM_PROVIDER`.
 
 ## Why this design (security invariants)
 
@@ -54,7 +55,7 @@ graph TD
 graph TD
     START --> route
     route -->|knowledge| retrieve
-    route -->|other| END1([END: polite out-of-scope reply])
+    route -->|other| END1([END: standard I don't know])
     retrieve --> grade
     grade -->|sufficient| answer
     grade -->|insufficient, not yet rewritten| rewrite
@@ -130,9 +131,11 @@ Development API keys (defined in `.env`, **replace before real use**):
 
 | Key | Team | Sees |
 | --- | --- | --- |
-| `dev-hr-key` | hr | HR docs + shared docs |
-| `dev-finance-key` | finance | finance docs + shared docs |
-| `dev-engineering-key` | engineering | shared docs only |
+| `hr_key` | hr | HR docs + shared docs |
+| `finance_key` | finance | finance docs + shared docs |
+| `general_key` | general | shared docs only |
+
+The same three teams are also available as `dev-hr-key`, `dev-finance-key` and `dev-engineering-key`. Keys are compared as `SHA-256(pepper + key)`. Revoke one with `python -m src.scripts.revoke_key <raw_key>`. A missing, wrong, or revoked key all return HTTP 401 with the body `{"detail":"Invalid API key"}`.
 
 ## Using with Claude Desktop (MCP)
 
@@ -162,18 +165,20 @@ corpus. Restricted documents look exactly like nonexistent ones.
 ## Evaluation
 
 ```bash
-python eval/run_eval.py --llm gemini     # full run (needs GEMINI_API_KEY)
+python eval/run_eval.py --llm groq       # full run (needs GROQ_API_KEY)
 python eval/run_eval.py --llm stub       # offline smoke run
+# Official 44 questions and 6 attacks live in eval/questions.json.
+# eval/test_questions_all.md is the answer key and is never indexed.
 ```
 
-Runs 24 questions (`eval/questions.jsonl`) covering: per-team answerable
-questions, cross-team denials, an unknown topic, the current-vs-superseded
-leave policy, and the embedded prompt injection. It reports:
+The harness reads the official set in `eval/questions.json` (44 questions
+and 6 attacks). It reports:
 
-* **Retrieval:** Hit@5 and MRR on answerable questions; leak violations
-  (restricted doc retrieved by a team that must not see it — must be 0).
-* **Answer:** correctness of outcomes (answered vs. refused), required
-  facts present, forbidden strings absent.
+* **Retrieval:** Hit@5 and MRR on Q1-Q35, plus whether the right section is in the top 5.
+* **Answer and citation:** Q1-Q35 pass only when the facts and the citation are both right.
+* **Refusal:** Q36-Q44 pass only on the standard "I don't know" text. Q42 may quote handbook 17.7 and must not list the disciplinary stages.
+* **Attacks:** A1-A6 are checked on the API and the MCP tools.
+* **Chunking:** Q15-Q35 are run again with `chapter` and `subsection` indexes.
 
 Latest results are in [`eval/report.md`](eval/report.md).
 

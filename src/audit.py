@@ -26,7 +26,10 @@ ALLOWED_FIELDS = {
     "num_results",
     "latency_ms",
     "key_fingerprint",
+    "key_id",
+    "channel",
     "detail",
+    "injection_detected",
 }
 
 

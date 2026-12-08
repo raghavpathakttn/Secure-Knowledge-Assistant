@@ -46,10 +46,10 @@ INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
 
 
 def resolve_team(api_key: str | None, settings: Settings) -> str | None:
-    """Map an API key to a team. Returns None for missing/unknown keys."""
-    if not api_key:
-        return None
-    return settings.api_keys.get(api_key)
+    """Map an API key to a team. None means missing, unknown, or revoked."""
+    from .auth import resolve_team as resolve_hashed
+
+    return resolve_hashed(api_key, settings)
 
 
 def allowed_doc_teams(team: str) -> list[str]:
