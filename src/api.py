@@ -13,7 +13,8 @@ import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Security, status
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from .agent.graph import ask as run_agent
@@ -30,7 +31,11 @@ UNAUTHORIZED = {"detail": "Invalid API key"}
 
 
 class AskRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=2000)
+    question: str = Field(
+        min_length=1,
+        max_length=2000,
+        examples=["How many days of annual leave do employees get?"],
+    )
 
 
 class AskResponse(BaseModel):
@@ -41,13 +46,27 @@ class AskResponse(BaseModel):
 
 
 class SearchRequest(BaseModel):
-    query: str = Field(min_length=1, max_length=2000)
+    query: str = Field(min_length=1, max_length=2000, examples=["salary bands"])
     top_k: int = Field(default=5, ge=1, le=10)
 
 
 class SectionRequest(BaseModel):
-    doc_id: str = Field(min_length=1, max_length=200)
-    section: str | None = None
+    doc_id: str = Field(min_length=1, max_length=200, examples=["hr-leave-policy"])
+    section: str | None = Field(default=None, examples=["Annual Leave"])
+
+
+# Shown as the Authorize button in Swagger UI. Either header is enough.
+api_key_header = APIKeyHeader(
+    name="X-API-Key",
+    auto_error=False,
+    scheme_name="ApiKey",
+    description="Team key. Use hr_key, finance_key, or general_key.",
+)
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="BearerKey",
+    description="The same team key, sent as Authorization: Bearer.",
+)
 
 
 class Caller(BaseModel):
@@ -83,16 +102,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store.add_chunks(chunks)
         yield
 
-    app = FastAPI(title="Secure Knowledge Assistant", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Secure Knowledge Assistant",
+        version="1.0.0",
+        lifespan=lifespan,
+        description=(
+            "Ask questions over company documents. Open this page, click Authorize, "
+            "and enter a team key (hr_key, finance_key, or general_key). "
+            "GET /health does not need a key."
+        ),
+    )
 
     def raw_key(
-        x_api_key: str | None = Header(default=None),
-        authorization: str | None = Header(default=None),
+        x_api_key: str | None = Security(api_key_header),
+        authorization: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
     ) -> str | None:
         if x_api_key:
             return x_api_key
-        if authorization and authorization.lower().startswith("bearer "):
-            return authorization.split(" ", 1)[1].strip()
+        if authorization is not None:
+            return authorization.credentials
         return None
 
     def too_many(key_id: str) -> bool:
@@ -128,7 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Rate limit exceeded")
         return Caller(team=team, key_id=key_id)
 
-    @app.get("/health")
+    @app.get("/health", tags=["system"], summary="Health check")
     def health() -> dict:
         return {
             "status": "ok",
@@ -136,7 +164,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "llm": settings.llm_provider,
         }
 
-    @app.post("/ask", response_model=AskResponse)
+    @app.post("/ask", response_model=AskResponse, tags=["assistant"], summary="Answer a question")
     def ask_endpoint(request: AskRequest, caller: Caller = Depends(require_caller)) -> AskResponse:
         started = time.perf_counter()
         question = clean_question(request.question)
@@ -156,7 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return AskResponse(**result)
 
-    @app.post("/search")
+    @app.post("/search", tags=["assistant"], summary="Search allowed documents")
     def search_endpoint(request: SearchRequest, caller: Caller = Depends(require_caller)) -> dict:
         started = time.perf_counter()
         query = clean_question(request.query)
@@ -183,7 +211,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ]
         }
 
-    @app.post("/section")
+    @app.post("/section", tags=["assistant"], summary="Fetch one document section")
     def section_endpoint(request: SectionRequest, caller: Caller = Depends(require_caller)) -> dict:
         started = time.perf_counter()
         document = store.get_document(request.doc_id, caller.team)
@@ -212,7 +240,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=GENERIC_NOT_FOUND)
         return match
 
-    @app.get("/sources")
+    @app.get("/sources", tags=["assistant"], summary="List documents the caller may see")
     def sources_endpoint(caller: Caller = Depends(require_caller)) -> dict:
         started = time.perf_counter()
         docs = store.list_sources(caller.team)

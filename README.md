@@ -103,6 +103,8 @@ uvicorn src.asgi:app --reload
 
 ## Using the API
 
+Interactive docs (Swagger UI) are at [http://localhost:8000/docs](http://localhost:8000/docs). Click **Authorize**, enter `hr_key`, `finance_key`, or `general_key`, then use **Try it out** on each endpoint. `GET /health` does not need a key.
+
 ```bash
 # HR user asking about leave -> answer with citations
 curl -X POST http://localhost:8000/ask \

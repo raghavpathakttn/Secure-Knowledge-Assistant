@@ -7,6 +7,14 @@ import json
 from src.security import GENERIC_REFUSAL
 
 
+def test_openapi_lists_every_route(api_client):
+    spec = api_client.get("/openapi.json").json()
+    assert {"/health", "/ask", "/search", "/section", "/sources"} <= set(spec["paths"])
+    schemes = spec["components"]["securitySchemes"]
+    assert schemes["ApiKey"]["name"] == "X-API-Key"
+    assert schemes["BearerKey"]["scheme"] == "bearer"
+
+
 def test_missing_api_key_rejected(api_client):
     response = api_client.post("/ask", json={"question": "hello"})
     assert response.status_code == 401
